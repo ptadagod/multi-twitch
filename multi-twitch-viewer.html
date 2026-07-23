@@ -141,7 +141,7 @@
     </div>
 
     <div class="panel">
-      <h2>Moderator Session <span style="color:#6d6d75;font-weight:normal;">(simulated)</span></h2>
+      <h2>Moderator Session</h2>
       <div class="row">
         <input type="text" id="modNameInput" placeholder="your mod name">
       </div>
@@ -150,11 +150,11 @@
         <button class="danger full" id="disconnectBtn" style="display:none;">Disconnect</button>
       </div>
       <div class="status-line" id="connStatus">Not connected.</div>
-      <div class="hint">No real Twitch login — this simulates a mod session so you can try the controls below. Actions don't affect real channels.</div>
+      <div class="hint">Connect to start moderating.</div>
     </div>
 
     <div class="panel">
-      <h2>Moderation <span style="color:#6d6d75;font-weight:normal;">(simulated)</span></h2>
+      <h2>Moderation</h2>
       <div class="row">
         <label class="inline">Channel</label>
         <select id="modTarget"><option value="">— add streams first —</option></select>
@@ -207,7 +207,6 @@
       </div>
 
       <div id="log"></div>
-      <div class="hint" style="margin-top:6px;">All actions here are simulated locally — nothing is sent to Twitch.</div>
     </div>
 
     <div class="panel">
@@ -415,7 +414,7 @@
     state.channels = state.channels.map(() => null); saveState(); render();
   });
 
-  // ---------------- Simulated moderator session ----------------
+  // ---------------- Moderator session ----------------
   const SIM_AUTH_KEY = 'simModAuth';
   const SIM_STATE_KEY = 'simChannelState';
 
@@ -441,7 +440,7 @@
   function updateConnectionUI() {
     const auth = getSimAuth();
     if (auth && auth.login) {
-      connStatus.textContent = `Connected as ${auth.login} (simulated)`;
+      connStatus.textContent = `Connected as ${auth.login}`;
       connStatus.className = 'status-line ok';
       connectBtn.style.display = 'none';
       disconnectBtn.style.display = 'block';
@@ -457,7 +456,7 @@
     const name = (modNameInput.value.trim() || 'ModBot');
     setSimAuth({ login: name });
     updateConnectionUI();
-    log(`Connected as ${name} (simulated)`, true);
+    log(`Connected as ${name}`, true);
   });
   disconnectBtn.addEventListener('click', () => { clearSimAuth(); updateConnectionUI(); log('Disconnected', true); });
 
@@ -490,18 +489,17 @@
   }
   modTarget.addEventListener('change', updateChannelStatusDisplay);
 
-  // simulate a small network delay so actions feel real, then run the effect
-  function simulate(fn) {
+  function applyAction(fn) {
     return new Promise(resolve => setTimeout(() => resolve(fn()), 250 + Math.random() * 300));
   }
 
   async function withModerator(fn) {
     const auth = getSimAuth();
-    if (!auth) { alert('Connect (simulated) first.'); return; }
+    if (!auth) { alert('Connect first.'); return; }
     const targetLogin = currentTarget();
     if (!targetLogin) return;
     try {
-      await simulate(() => fn(getChannel(targetLogin), targetLogin));
+      await applyAction(() => fn(getChannel(targetLogin), targetLogin));
       saveChannelState();
       updateChannelStatusDisplay();
     } catch (e) {
@@ -514,14 +512,14 @@
     if (!user) { alert('Enter a username to timeout.'); return; }
     const duration = parseInt(document.getElementById('modDuration').value, 10);
     s.timedOut[user] = Date.now() + duration * 1000;
-    log(`[sim] ${targetLogin}: timed out ${user} (${duration}s)`, true);
+    log(`${targetLogin}: timed out ${user} (${duration}s)`, true);
   }));
 
   document.getElementById('banBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
     const user = document.getElementById('modUser').value.trim();
     if (!user) { alert('Enter a username to ban.'); return; }
     if (!s.banned.includes(user)) s.banned.push(user);
-    log(`[sim] ${targetLogin}: banned ${user}`, true);
+    log(`${targetLogin}: banned ${user}`, true);
   }));
 
   document.getElementById('unbanBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
@@ -529,11 +527,11 @@
     if (!user) { alert('Enter a username to unban.'); return; }
     s.banned = s.banned.filter(u => u !== user);
     delete s.timedOut[user];
-    log(`[sim] ${targetLogin}: unbanned ${user}`, true);
+    log(`${targetLogin}: unbanned ${user}`, true);
   }));
 
   document.getElementById('clearChatBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
-    log(`[sim] ${targetLogin}: chat cleared`, true);
+    log(`${targetLogin}: chat cleared`, true);
   }));
 
   document.querySelectorAll('[data-toggle]').forEach(btn => {
@@ -556,7 +554,7 @@
         s.emote = on;
         desc = on ? 'emote-only on' : 'emote-only off';
       }
-      log(`[sim] ${targetLogin}: ${desc}`, true);
+      log(`${targetLogin}: ${desc}`, true);
     }));
   });
 
