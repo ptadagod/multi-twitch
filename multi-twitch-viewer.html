@@ -2,36 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Multi-Twitch Viewer</title>
+<title>Twitch - Mod Center</title>
 <style>
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; height: 100%;
     background: #0e0e10; color: #efeff1;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
   }
-  #app { display: flex; flex-direction: column; height: 100vh; }
+  #app { display: flex; height: 100vh; }
 
-  #toolbar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    padding: 8px 12px; background: #18181b; border-bottom: 1px solid #2f2f35;
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 300px; flex-shrink: 0; overflow-y: auto;
+    background: #18181b; border-right: 1px solid #2f2f35;
+    padding: 12px; display: flex; flex-direction: column; gap: 14px;
   }
-  #toolbar h1 { font-size: 15px; margin: 0 12px 0 0; color: #a970ff; white-space: nowrap; }
-  #toolbar label { font-size: 12px; color: #adadb8; margin-right: 4px; }
-  #toolbar select, #toolbar input, #toolbar button {
+  #sidebar h1 { font-size: 15px; margin: 0 0 4px; color: #a970ff; }
+  .panel { border: 1px solid #2a2a30; border-radius: 6px; padding: 10px; background: #1f1f23; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #adadb8; margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; flex-wrap: wrap; }
+  .row.split { justify-content: space-between; }
+  label.inline { font-size: 11px; color: #adadb8; min-width: 60px; }
+  select, input[type=text], input[type=number], input[type=password] {
     background: #26262c; color: #efeff1; border: 1px solid #3a3a40;
-    border-radius: 4px; padding: 6px 8px; font-size: 13px;
+    border-radius: 4px; padding: 5px 6px; font-size: 12px; width: 100%;
   }
-  #toolbar button { cursor: pointer; }
-  #toolbar button:hover { background: #3a3a40; }
-  #toolbar button.primary { background: #9147ff; border-color: #9147ff; }
-  #toolbar button.primary:hover { background: #7d2df0; }
-  .group { display: flex; align-items: center; gap: 6px; }
-  #quickAdd { width: 260px; }
+  button {
+    background: #26262c; color: #efeff1; border: 1px solid #3a3a40;
+    border-radius: 4px; padding: 5px 8px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { background: #3a3a40; }
+  button.primary { background: #9147ff; border-color: #9147ff; }
+  button.primary:hover { background: #7d2df0; }
+  button.danger { background: #4a1414; border-color: #7a2020; color: #ff9b9b; }
+  button.danger:hover { background: #601a1a; }
+  button.full { width: 100%; }
+  .hint { font-size: 10.5px; color: #6d6d75; line-height: 1.4; }
+  .status-line { font-size: 11px; margin-top: 4px; }
+  .status-line.ok { color: #7ee787; }
+  .status-line.err { color: #ff9b9b; }
 
-  #grid {
-    flex: 1; display: grid; gap: 2px; background: #000; overflow: hidden;
-  }
+  #log { max-height: 130px; overflow-y: auto; margin-top: 8px; display: flex; flex-direction: column-reverse; gap: 3px; }
+  #log .entry { font-size: 11px; padding: 3px 5px; border-radius: 3px; background: #26262c; }
+  #log .entry.err { background: #3a1616; color: #ff9b9b; }
+  #log .entry.ok { background: #16321f; color: #8fe6a8; }
+
+  details summary { cursor: pointer; color: #a970ff; font-size: 12px; }
+
+  /* ---------- Main / grid ---------- */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #grid { flex: 1; display: grid; gap: 2px; background: #000; overflow: hidden; }
   .cell {
     position: relative; background: #1f1f23; overflow: hidden;
     display: flex; flex-direction: column; min-width: 0; min-height: 0;
@@ -41,129 +63,219 @@
     position: absolute; top: 0; left: 0; right: 0; z-index: 5;
     display: flex; align-items: center; justify-content: space-between;
     padding: 3px 6px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0));
-    opacity: 0; transition: opacity .15s;
-    font-size: 12px; pointer-events: none;
+    opacity: 0; transition: opacity .15s; font-size: 12px; pointer-events: none;
   }
   .cell:hover .cell-header { opacity: 1; pointer-events: auto; }
   .cell-header .name { font-weight: 600; text-shadow: 0 1px 2px #000; }
   .cell-header .actions button {
     background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.3);
-    border-radius: 3px; font-size: 11px; padding: 2px 6px; margin-left: 4px; cursor: pointer;
+    border-radius: 3px; font-size: 11px; padding: 2px 6px; margin-left: 4px;
   }
   .cell-header .actions button:hover { background: rgba(0,0,0,.8); }
 
-  .cell-empty {
-    align-items: center; justify-content: center; gap: 8px;
-    color: #6d6d75; padding: 10px;
-  }
+  .cell-empty { align-items: center; justify-content: center; gap: 8px; color: #6d6d75; padding: 10px; }
   .cell-empty form { display: flex; gap: 6px; }
   .cell-empty input {
     background: #0e0e10; color: #efeff1; border: 1px solid #3a3a40;
     border-radius: 4px; padding: 6px 8px; font-size: 13px; width: 140px;
   }
-  .cell-empty button {
+  .cell-empty button.watch {
     background: #9147ff; color: #fff; border: none; border-radius: 4px;
     padding: 6px 10px; font-size: 13px; cursor: pointer;
   }
   .cell-empty .hint { font-size: 11px; color: #56565c; }
-
-  #status {
-    font-size: 11px; color: #6d6d75; padding: 4px 12px; background: #18181b;
-    border-top: 1px solid #2f2f35;
-  }
-  #status a { color: #a970ff; }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="toolbar">
-    <h1>Multi‑Twitch Viewer</h1>
 
-    <div class="group">
-      <label for="layoutSelect">Layout</label>
-      <select id="layoutSelect">
-        <option value="1x1">1</option>
-        <option value="1x2">2</option>
-        <option value="2x2">4</option>
-        <option value="2x3">6</option>
-        <option value="2x4">8</option>
-        <option value="3x3">9</option>
-        <option value="3x4">12</option>
-        <option value="4x4" selected>16 (4x4)</option>
-        <option value="custom">Custom…</option>
-      </select>
+  <div id="sidebar">
+    <h1>🛡 Control Center</h1>
+
+    <div class="panel">
+      <h2>Layout</h2>
+      <div class="row">
+        <select id="layoutSelect" style="width:100%">
+          <optgroup label="Even grids">
+            <option value="[1]">1</option>
+            <option value="[2]">2 (side by side)</option>
+            <option value="[2,2]">4 (2x2)</option>
+            <option value="[3,3]">6 (2x3)</option>
+            <option value="[4,4]">8 (2x4)</option>
+            <option value="[3,3,3]">9 (3x3)</option>
+            <option value="[4,4,4]">12 (3x4)</option>
+            <option value="[4,4,4,4]" selected>16 (4x4)</option>
+          </optgroup>
+          <optgroup label="Asymmetric">
+            <option value="[2,1]">2 top / 1 bottom</option>
+            <option value="[1,2]">1 top / 2 bottom</option>
+            <option value="[3,1]">3 top / 1 bottom</option>
+            <option value="[1,3]">1 top / 3 bottom</option>
+            <option value="[3,2]">3 top / 2 bottom</option>
+            <option value="[2,3]">2 top / 3 bottom</option>
+            <option value="[1,1,2]">1 / 1 / 2</option>
+          </optgroup>
+          <option value="custom">Custom pattern…</option>
+        </select>
+      </div>
+      <div class="row" id="customGroup" style="display:none;">
+        <input type="text" id="customPattern" placeholder="e.g. 2,1" />
+        <button id="applyCustom">Apply</button>
+      </div>
+      <div class="hint">Custom pattern = row cell counts, top→bottom (e.g. "2,1").</div>
     </div>
 
-    <div class="group" id="customGroup" style="display:none;">
-      <input type="number" id="customRows" min="1" max="8" value="4" style="width:50px" placeholder="rows">
-      <span>x</span>
-      <input type="number" id="customCols" min="1" max="8" value="4" style="width:50px" placeholder="cols">
-      <button id="applyCustom">Apply</button>
+    <div class="panel">
+      <h2>Streams</h2>
+      <div class="row">
+        <input type="text" id="quickAdd" placeholder="channel1, channel2 …">
+      </div>
+      <div class="row">
+        <button class="primary full" id="quickAddBtn">Fill grid</button>
+      </div>
+      <div class="row">
+        <button id="unmuteAllBtn">🔊 Unmute all</button>
+        <button id="muteAllBtn">🔇 Mute all</button>
+        <button class="danger" id="clearAllBtn">🗑 Clear all</button>
+      </div>
     </div>
 
-    <div class="group">
-      <input type="text" id="quickAdd" placeholder="channel1, channel2, channel3 …">
-      <button class="primary" id="quickAddBtn">Fill grid</button>
+    <div class="panel">
+      <h2>Moderator Session <span style="color:#6d6d75;font-weight:normal;">(simulated)</span></h2>
+      <div class="row">
+        <input type="text" id="modNameInput" placeholder="your mod name">
+      </div>
+      <div class="row">
+        <button class="primary full" id="connectBtn">Connect</button>
+        <button class="danger full" id="disconnectBtn" style="display:none;">Disconnect</button>
+      </div>
+      <div class="status-line" id="connStatus">Not connected.</div>
+      <div class="hint">No real Twitch login — this simulates a mod session so you can try the controls below. Actions don't affect real channels.</div>
     </div>
 
-    <div class="group">
-      <button id="unmuteAllBtn">🔊 Unmute all</button>
-      <button id="muteAllBtn">🔇 Mute all</button>
-      <button id="clearAllBtn">🗑 Clear all</button>
+    <div class="panel">
+      <h2>Moderation <span style="color:#6d6d75;font-weight:normal;">(simulated)</span></h2>
+      <div class="row">
+        <label class="inline">Channel</label>
+        <select id="modTarget"><option value="">— add streams first —</option></select>
+      </div>
+      <div class="status-line" id="channelStatus" style="margin-bottom:4px;"></div>
+
+      <div class="row">
+        <input type="text" id="modUser" placeholder="username">
+      </div>
+      <div class="row">
+        <select id="modDuration" style="width:60%">
+          <option value="60">1 min</option>
+          <option value="300">5 min</option>
+          <option value="600" selected>10 min</option>
+          <option value="1800">30 min</option>
+          <option value="3600">1 hour</option>
+          <option value="21600">6 hours</option>
+          <option value="86400">24 hours</option>
+          <option value="604800">1 week</option>
+          <option value="1209600">2 weeks</option>
+        </select>
+        <button id="timeoutBtn" style="width:38%;">Timeout</button>
+      </div>
+      <div class="row">
+        <input type="text" id="modReason" placeholder="reason (optional)">
+      </div>
+      <div class="row">
+        <button class="danger" id="banBtn">Ban</button>
+        <button id="unbanBtn">Unban</button>
+        <button class="danger" id="clearChatBtn">Clear chat</button>
+      </div>
+
+      <div class="row split"><span class="inline">Slow mode</span>
+        <input type="number" id="slowSeconds" value="30" min="1" max="1800" style="width:70px;">
+        <button data-toggle="slow" data-on="1">On</button>
+        <button data-toggle="slow" data-on="0">Off</button>
+      </div>
+      <div class="row split"><span class="inline">Followers-only</span>
+        <input type="number" id="followerMinutes" value="10" min="0" max="129600" style="width:70px;">
+        <button data-toggle="follower" data-on="1">On</button>
+        <button data-toggle="follower" data-on="0">Off</button>
+      </div>
+      <div class="row split"><span class="inline">Sub-only</span>
+        <button data-toggle="sub" data-on="1">On</button>
+        <button data-toggle="sub" data-on="0">Off</button>
+      </div>
+      <div class="row split"><span class="inline">Emote-only</span>
+        <button data-toggle="emote" data-on="1">On</button>
+        <button data-toggle="emote" data-on="0">Off</button>
+      </div>
+
+      <div id="log"></div>
+      <div class="hint" style="margin-top:6px;">All actions here are simulated locally — nothing is sent to Twitch.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Hosting note</h2>
+      <div class="hint">
+        Twitch video embeds need this page served over http/https —
+        opening the file directly won't work. Run <code>python3 -m http.server</code> in this folder,
+        or host it on GitHub Pages.
+      </div>
     </div>
   </div>
 
-  <div id="grid"></div>
-
-  <div id="status">
-    Streams are muted by default (browser autoplay policy). Hover a stream to reveal its controls.
-    If embeds show a “refused to connect” error, this page must be served over http/https (not opened as a local file) —
-    <a href="#" id="howToHost">see how</a>. Layout auto‑saves in this browser.
+  <div id="main">
+    <div id="grid"></div>
   </div>
+
 </div>
 
 <script>
 (function () {
   const STORAGE_KEY = 'multiTwitchViewerState';
+
   const grid = document.getElementById('grid');
   const layoutSelect = document.getElementById('layoutSelect');
   const customGroup = document.getElementById('customGroup');
-  const customRows = document.getElementById('customRows');
-  const customCols = document.getElementById('customCols');
+  const customPattern = document.getElementById('customPattern');
+  const modTarget = document.getElementById('modTarget');
+  const modNameInput = document.getElementById('modNameInput');
+  const connectBtn = document.getElementById('connectBtn');
+  const disconnectBtn = document.getElementById('disconnectBtn');
+  const connStatus = document.getElementById('connStatus');
+  const channelStatus = document.getElementById('channelStatus');
+  const logEl = document.getElementById('log');
 
-  // Twitch embeds require a "parent" param matching the hosting domain.
   const PARENT = location.hostname || 'localhost';
 
-  let state = loadState() || { rows: 4, cols: 4, channels: Array(16).fill(null), muted: Array(16).fill(true) };
+  // ---------------- Grid state ----------------
+  let state = loadState() || freshState([4, 4, 4, 4]);
 
+  function freshState(rowSpec) {
+    const total = rowSpec.reduce((a, b) => a + b, 0);
+    return { rowSpec, channels: Array(total).fill(null), muted: Array(total).fill(true) };
+  }
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       const s = JSON.parse(raw);
-      if (!s.rows || !s.cols) return null;
+      if (!Array.isArray(s.rowSpec) || !s.rowSpec.length) return null;
       return s;
     } catch (e) { return null; }
   }
+  function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
-  function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }
+  function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+  function lcm(a, b) { return (a / gcd(a, b)) * b; }
 
-  function resize(rows, cols) {
-    const total = rows * cols;
-    const newChannels = Array(total).fill(null);
-    const newMuted = Array(total).fill(true);
-    // preserve existing entries by row/col position where possible
-    for (let r = 0; r < Math.min(rows, state.rows); r++) {
-      for (let c = 0; c < Math.min(cols, state.cols); c++) {
-        const oldIdx = r * state.cols + c;
-        const newIdx = r * cols + c;
-        newChannels[newIdx] = state.channels[oldIdx] || null;
-        newMuted[newIdx] = state.muted ? (state.muted[oldIdx] !== false) : true;
-      }
+  function applyRowSpec(rowSpec) {
+    const total = rowSpec.reduce((a, b) => a + b, 0);
+    const oldChannels = state.channels || [];
+    const oldMuted = state.muted || [];
+    const channels = Array(total).fill(null);
+    const muted = Array(total).fill(true);
+    for (let i = 0; i < Math.min(total, oldChannels.length); i++) {
+      channels[i] = oldChannels[i] || null;
+      muted[i] = oldMuted[i] !== false;
     }
-    state = { rows, cols, channels: newChannels, muted: newMuted };
+    state = { rowSpec, channels, muted };
     saveState();
     render();
   }
@@ -172,14 +284,46 @@
     return `https://player.twitch.tv/?channel=${encodeURIComponent(channel)}&parent=${PARENT}&muted=${muted ? 'true' : 'false'}&autoplay=true`;
   }
 
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function refreshModTargets() {
+    const channels = [...new Set(state.channels.filter(Boolean))];
+    const prev = modTarget.value;
+    modTarget.innerHTML = '';
+    if (!channels.length) {
+      modTarget.innerHTML = '<option value="">— add streams first —</option>';
+      return;
+    }
+    channels.forEach(ch => {
+      const opt = document.createElement('option');
+      opt.value = ch; opt.textContent = ch;
+      modTarget.appendChild(opt);
+    });
+    if (channels.includes(prev)) modTarget.value = prev;
+  }
+
   function render() {
-    grid.style.gridTemplateColumns = `repeat(${state.cols}, 1fr)`;
-    grid.style.gridTemplateRows = `repeat(${state.rows}, 1fr)`;
+    const rowSpec = state.rowSpec;
+    const totalCols = rowSpec.reduce((acc, n) => lcm(acc, n), 1);
+
+    grid.style.gridTemplateColumns = `repeat(${totalCols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rowSpec.length}, 1fr)`;
     grid.innerHTML = '';
 
+    const cellMeta = [];
+    rowSpec.forEach((rowLen) => { for (let i = 0; i < rowLen; i++) cellMeta.push({ rowLen }); });
+
     state.channels.forEach((channel, idx) => {
+      const meta = cellMeta[idx] || { rowLen: totalCols };
+      const span = totalCols / meta.rowLen;
+
       const cell = document.createElement('div');
       cell.className = 'cell';
+      cell.style.gridColumn = `span ${span}`;
 
       if (channel) {
         const muted = state.muted[idx] !== false;
@@ -195,139 +339,232 @@
           <span class="actions">
             <button data-action="mute">${muted ? '🔇' : '🔊'}</button>
             <button data-action="chat">💬</button>
+            <button data-action="mod">🛡</button>
             <button data-action="remove">✕</button>
           </span>
         `;
-        header.querySelector('[data-action="mute"]').onclick = () => {
-          state.muted[idx] = !muted;
-          saveState();
-          render();
-        };
+        header.querySelector('[data-action="mute"]').onclick = () => { state.muted[idx] = !muted; saveState(); render(); };
         header.querySelector('[data-action="chat"]').onclick = () => {
-          window.open(
-            `https://www.twitch.tv/popout/${encodeURIComponent(channel)}/chat?parent=${PARENT}`,
-            `chat_${channel}`,
-            'width=350,height=600'
-          );
+          window.open(`https://www.twitch.tv/popout/${encodeURIComponent(channel)}/chat?parent=${PARENT}`, `chat_${channel}`, 'width=350,height=600');
         };
-        header.querySelector('[data-action="remove"]').onclick = () => {
-          state.channels[idx] = null;
-          saveState();
-          render();
+        header.querySelector('[data-action="mod"]').onclick = () => {
+          refreshModTargets();
+          modTarget.value = channel;
+          updateChannelStatusDisplay();
+          document.getElementById('modUser').focus();
         };
+        header.querySelector('[data-action="remove"]').onclick = () => { state.channels[idx] = null; saveState(); render(); refreshModTargets(); };
 
         cell.appendChild(iframe);
         cell.appendChild(header);
       } else {
         cell.classList.add('cell-empty');
         const form = document.createElement('form');
-        form.innerHTML = `<input type="text" placeholder="channel name" /><button type="submit">Watch</button>`;
+        form.innerHTML = `<input type="text" placeholder="channel name" /><button type="submit" class="watch">Watch</button>`;
         form.onsubmit = (e) => {
           e.preventDefault();
           const input = form.querySelector('input');
           const name = input.value.trim().replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').replace(/\/.*$/, '');
           if (name) {
-            state.channels[idx] = name;
-            state.muted[idx] = true;
-            saveState();
-            render();
+            state.channels[idx] = name; state.muted[idx] = true;
+            saveState(); render(); refreshModTargets();
           }
         };
         const hint = document.createElement('div');
-        hint.className = 'hint';
-        hint.textContent = `Slot ${idx + 1}`;
-        cell.appendChild(form);
-        cell.appendChild(hint);
+        hint.className = 'hint'; hint.textContent = `Slot ${idx + 1}`;
+        cell.appendChild(form); cell.appendChild(hint);
       }
-
       grid.appendChild(cell);
     });
+
+    refreshModTargets();
   }
 
-  function escapeHtml(str) {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-  }
-
-  // Toolbar wiring
   function syncLayoutSelectFromState() {
-    const key = `${state.rows}x${state.cols}`;
+    const key = JSON.stringify(state.rowSpec);
     const match = [...layoutSelect.options].some(o => o.value === key);
-    if (match) {
-      layoutSelect.value = key;
-      customGroup.style.display = 'none';
-    } else {
-      layoutSelect.value = 'custom';
-      customGroup.style.display = 'flex';
-      customRows.value = state.rows;
-      customCols.value = state.cols;
-    }
+    if (match) { layoutSelect.value = key; customGroup.style.display = 'none'; }
+    else { layoutSelect.value = 'custom'; customGroup.style.display = 'flex'; customPattern.value = state.rowSpec.join(','); }
   }
 
   layoutSelect.addEventListener('change', () => {
-    if (layoutSelect.value === 'custom') {
-      customGroup.style.display = 'flex';
-      return;
-    }
+    if (layoutSelect.value === 'custom') { customGroup.style.display = 'flex'; return; }
     customGroup.style.display = 'none';
-    const [r, c] = layoutSelect.value.split('x').map(Number);
-    resize(r, c);
+    applyRowSpec(JSON.parse(layoutSelect.value));
   });
-
   document.getElementById('applyCustom').addEventListener('click', () => {
-    const r = Math.max(1, Math.min(8, parseInt(customRows.value) || 1));
-    const c = Math.max(1, Math.min(8, parseInt(customCols.value) || 1));
-    resize(r, c);
+    const parsed = customPattern.value.split(',').map(s => parseInt(s.trim(), 10)).filter(n => Number.isFinite(n) && n > 0);
+    if (!parsed.length) { alert('Enter a pattern like "2,1" (2 streams on top, 1 on bottom).'); return; }
+    applyRowSpec(parsed);
   });
-
   document.getElementById('quickAddBtn').addEventListener('click', () => {
     const raw = document.getElementById('quickAdd').value;
     const names = raw.split(/[,\n]/).map(s => s.trim()).filter(Boolean)
       .map(s => s.replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').replace(/\/.*$/, ''));
     if (!names.length) return;
-
     let i = 0;
     for (let idx = 0; idx < state.channels.length && i < names.length; idx++) {
-      if (!state.channels[idx]) {
-        state.channels[idx] = names[i++];
-        state.muted[idx] = true;
-      }
+      if (!state.channels[idx]) { state.channels[idx] = names[i++]; state.muted[idx] = true; }
     }
-    saveState();
-    render();
+    saveState(); render();
   });
-
-  document.getElementById('unmuteAllBtn').addEventListener('click', () => {
-    state.muted = state.muted.map(() => false);
-    saveState();
-    render();
-  });
-  document.getElementById('muteAllBtn').addEventListener('click', () => {
-    state.muted = state.muted.map(() => true);
-    saveState();
-    render();
-  });
+  document.getElementById('unmuteAllBtn').addEventListener('click', () => { state.muted = state.muted.map(() => false); saveState(); render(); });
+  document.getElementById('muteAllBtn').addEventListener('click', () => { state.muted = state.muted.map(() => true); saveState(); render(); });
   document.getElementById('clearAllBtn').addEventListener('click', () => {
     if (!confirm('Remove all streams?')) return;
-    state.channels = state.channels.map(() => null);
-    saveState();
-    render();
+    state.channels = state.channels.map(() => null); saveState(); render();
   });
 
-  document.getElementById('howToHost').addEventListener('click', (e) => {
-    e.preventDefault();
-    alert(
-      'Twitch embeds only work when the page is served over http/https, not opened as a local file.\n\n' +
-      'Quick fix: open a terminal in this file\'s folder and run:\n' +
-      '  python3 -m http.server 8000\n' +
-      'Then visit http://localhost:8000/multi-twitch-viewer.html\n\n' +
-      'If you deploy this to a real website, Twitch will pick up that domain automatically.'
-    );
+  // ---------------- Simulated moderator session ----------------
+  const SIM_AUTH_KEY = 'simModAuth';
+  const SIM_STATE_KEY = 'simChannelState';
+
+  function getSimAuth() {
+    try { return JSON.parse(localStorage.getItem(SIM_AUTH_KEY) || 'null'); } catch (e) { return null; }
+  }
+  function setSimAuth(a) { localStorage.setItem(SIM_AUTH_KEY, JSON.stringify(a)); }
+  function clearSimAuth() { localStorage.removeItem(SIM_AUTH_KEY); }
+
+  function loadChannelState() {
+    try { return JSON.parse(localStorage.getItem(SIM_STATE_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveChannelState() { localStorage.setItem(SIM_STATE_KEY, JSON.stringify(channelState)); }
+  let channelState = loadChannelState(); // { [channel]: { slow:{on,seconds}, follower:{on,minutes}, sub:false, emote:false, banned:[], timedOut:{} } }
+
+  function getChannel(ch) {
+    if (!channelState[ch]) {
+      channelState[ch] = { slow: { on: false, seconds: 30 }, follower: { on: false, minutes: 10 }, sub: false, emote: false, banned: [], timedOut: {} };
+    }
+    return channelState[ch];
+  }
+
+  function updateConnectionUI() {
+    const auth = getSimAuth();
+    if (auth && auth.login) {
+      connStatus.textContent = `Connected as ${auth.login} (simulated)`;
+      connStatus.className = 'status-line ok';
+      connectBtn.style.display = 'none';
+      disconnectBtn.style.display = 'block';
+    } else {
+      connStatus.textContent = 'Not connected.';
+      connStatus.className = 'status-line';
+      connectBtn.style.display = 'block';
+      disconnectBtn.style.display = 'none';
+    }
+  }
+
+  connectBtn.addEventListener('click', () => {
+    const name = (modNameInput.value.trim() || 'ModBot');
+    setSimAuth({ login: name });
+    updateConnectionUI();
+    log(`Connected as ${name} (simulated)`, true);
+  });
+  disconnectBtn.addEventListener('click', () => { clearSimAuth(); updateConnectionUI(); log('Disconnected', true); });
+
+  function log(message, ok) {
+    const div = document.createElement('div');
+    div.className = 'entry ' + (ok ? 'ok' : 'err');
+    div.textContent = message;
+    logEl.appendChild(div);
+    while (logEl.children.length > 8) logEl.removeChild(logEl.firstChild);
+  }
+
+  function currentTarget() {
+    const ch = modTarget.value;
+    if (!ch) { alert('Add a stream and pick a target channel first.'); return null; }
+    return ch;
+  }
+
+  function updateChannelStatusDisplay() {
+    const ch = modTarget.value;
+    if (!ch) { channelStatus.textContent = ''; return; }
+    const s = getChannel(ch);
+    const parts = [
+      s.slow.on ? `Slow ${s.slow.seconds}s` : 'Slow off',
+      s.follower.on ? `Followers ${s.follower.minutes}m` : 'Followers off',
+      s.sub ? 'Sub-only' : 'Sub off',
+      s.emote ? 'Emote-only' : 'Emote off',
+      `${s.banned.length} banned`
+    ];
+    channelStatus.textContent = parts.join(' · ');
+  }
+  modTarget.addEventListener('change', updateChannelStatusDisplay);
+
+  // simulate a small network delay so actions feel real, then run the effect
+  function simulate(fn) {
+    return new Promise(resolve => setTimeout(() => resolve(fn()), 250 + Math.random() * 300));
+  }
+
+  async function withModerator(fn) {
+    const auth = getSimAuth();
+    if (!auth) { alert('Connect (simulated) first.'); return; }
+    const targetLogin = currentTarget();
+    if (!targetLogin) return;
+    try {
+      await simulate(() => fn(getChannel(targetLogin), targetLogin));
+      saveChannelState();
+      updateChannelStatusDisplay();
+    } catch (e) {
+      log(`${targetLogin}: ${e.message}`, false);
+    }
+  }
+
+  document.getElementById('timeoutBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
+    const user = document.getElementById('modUser').value.trim();
+    if (!user) { alert('Enter a username to timeout.'); return; }
+    const duration = parseInt(document.getElementById('modDuration').value, 10);
+    s.timedOut[user] = Date.now() + duration * 1000;
+    log(`[sim] ${targetLogin}: timed out ${user} (${duration}s)`, true);
+  }));
+
+  document.getElementById('banBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
+    const user = document.getElementById('modUser').value.trim();
+    if (!user) { alert('Enter a username to ban.'); return; }
+    if (!s.banned.includes(user)) s.banned.push(user);
+    log(`[sim] ${targetLogin}: banned ${user}`, true);
+  }));
+
+  document.getElementById('unbanBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
+    const user = document.getElementById('modUser').value.trim();
+    if (!user) { alert('Enter a username to unban.'); return; }
+    s.banned = s.banned.filter(u => u !== user);
+    delete s.timedOut[user];
+    log(`[sim] ${targetLogin}: unbanned ${user}`, true);
+  }));
+
+  document.getElementById('clearChatBtn').addEventListener('click', () => withModerator((s, targetLogin) => {
+    log(`[sim] ${targetLogin}: chat cleared`, true);
+  }));
+
+  document.querySelectorAll('[data-toggle]').forEach(btn => {
+    btn.addEventListener('click', () => withModerator((s, targetLogin) => {
+      const kind = btn.getAttribute('data-toggle');
+      const on = btn.getAttribute('data-on') === '1';
+      let desc = '';
+      if (kind === 'slow') {
+        const seconds = parseInt(document.getElementById('slowSeconds').value, 10) || 30;
+        s.slow = { on, seconds };
+        desc = on ? `slow mode on (${seconds}s)` : 'slow mode off';
+      } else if (kind === 'follower') {
+        const minutes = parseInt(document.getElementById('followerMinutes').value, 10) || 0;
+        s.follower = { on, minutes };
+        desc = on ? `followers-only on (${minutes}m)` : 'followers-only off';
+      } else if (kind === 'sub') {
+        s.sub = on;
+        desc = on ? 'sub-only on' : 'sub-only off';
+      } else if (kind === 'emote') {
+        s.emote = on;
+        desc = on ? 'emote-only on' : 'emote-only off';
+      }
+      log(`[sim] ${targetLogin}: ${desc}`, true);
+    }));
   });
 
+  // ---------------- Init ----------------
   syncLayoutSelectFromState();
   render();
+  updateConnectionUI();
+  modNameInput.value = (getSimAuth() && getSimAuth().login) || '';
 })();
 </script>
 </body>
