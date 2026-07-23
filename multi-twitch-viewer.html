@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Multi-Twitch Viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #0e0e10; color: #efeff1;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  #toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 8px 12px; background: #18181b; border-bottom: 1px solid #2f2f35;
+  }
+  #toolbar h1 { font-size: 15px; margin: 0 12px 0 0; color: #a970ff; white-space: nowrap; }
+  #toolbar label { font-size: 12px; color: #adadb8; margin-right: 4px; }
+  #toolbar select, #toolbar input, #toolbar button {
+    background: #26262c; color: #efeff1; border: 1px solid #3a3a40;
+    border-radius: 4px; padding: 6px 8px; font-size: 13px;
+  }
+  #toolbar button { cursor: pointer; }
+  #toolbar button:hover { background: #3a3a40; }
+  #toolbar button.primary { background: #9147ff; border-color: #9147ff; }
+  #toolbar button.primary:hover { background: #7d2df0; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  #quickAdd { width: 260px; }
+
+  #grid {
+    flex: 1; display: grid; gap: 2px; background: #000; overflow: hidden;
+  }
+  .cell {
+    position: relative; background: #1f1f23; overflow: hidden;
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  }
+  .cell iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .cell-header {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 3px 6px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0));
+    opacity: 0; transition: opacity .15s;
+    font-size: 12px; pointer-events: none;
+  }
+  .cell:hover .cell-header { opacity: 1; pointer-events: auto; }
+  .cell-header .name { font-weight: 600; text-shadow: 0 1px 2px #000; }
+  .cell-header .actions button {
+    background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.3);
+    border-radius: 3px; font-size: 11px; padding: 2px 6px; margin-left: 4px; cursor: pointer;
+  }
+  .cell-header .actions button:hover { background: rgba(0,0,0,.8); }
+
+  .cell-empty {
+    align-items: center; justify-content: center; gap: 8px;
+    color: #6d6d75; padding: 10px;
+  }
+  .cell-empty form { display: flex; gap: 6px; }
+  .cell-empty input {
+    background: #0e0e10; color: #efeff1; border: 1px solid #3a3a40;
+    border-radius: 4px; padding: 6px 8px; font-size: 13px; width: 140px;
+  }
+  .cell-empty button {
+    background: #9147ff; color: #fff; border: none; border-radius: 4px;
+    padding: 6px 10px; font-size: 13px; cursor: pointer;
+  }
+  .cell-empty .hint { font-size: 11px; color: #56565c; }
+
+  #status {
+    font-size: 11px; color: #6d6d75; padding: 4px 12px; background: #18181b;
+    border-top: 1px solid #2f2f35;
+  }
+  #status a { color: #a970ff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <h1>Multi‑Twitch Viewer</h1>
+
+    <div class="group">
+      <label for="layoutSelect">Layout</label>
+      <select id="layoutSelect">
+        <option value="1x1">1</option>
+        <option value="1x2">2</option>
+        <option value="2x2">4</option>
+        <option value="2x3">6</option>
+        <option value="2x4">8</option>
+        <option value="3x3">9</option>
+        <option value="3x4">12</option>
+        <option value="4x4" selected>16 (4x4)</option>
+        <option value="custom">Custom…</option>
+      </select>
+    </div>
+
+    <div class="group" id="customGroup" style="display:none;">
+      <input type="number" id="customRows" min="1" max="8" value="4" style="width:50px" placeholder="rows">
+      <span>x</span>
+      <input type="number" id="customCols" min="1" max="8" value="4" style="width:50px" placeholder="cols">
+      <button id="applyCustom">Apply</button>
+    </div>
+
+    <div class="group">
+      <input type="text" id="quickAdd" placeholder="channel1, channel2, channel3 …">
+      <button class="primary" id="quickAddBtn">Fill grid</button>
+    </div>
+
+    <div class="group">
+      <button id="unmuteAllBtn">🔊 Unmute all</button>
+      <button id="muteAllBtn">🔇 Mute all</button>
+      <button id="clearAllBtn">🗑 Clear all</button>
+    </div>
+  </div>
+
+  <div id="grid"></div>
+
+  <div id="status">
+    Streams are muted by default (browser autoplay policy). Hover a stream to reveal its controls.
+    If embeds show a “refused to connect” error, this page must be served over http/https (not opened as a local file) —
+    <a href="#" id="howToHost">see how</a>. Layout auto‑saves in this browser.
+  </div>
+</div>
+
+<script>
+(function () {
+  const STORAGE_KEY = 'multiTwitchViewerState';
+  const grid = document.getElementById('grid');
+  const layoutSelect = document.getElementById('layoutSelect');
+  const customGroup = document.getElementById('customGroup');
+  const customRows = document.getElementById('customRows');
+  const customCols = document.getElementById('customCols');
+
+  // Twitch embeds require a "parent" param matching the hosting domain.
+  const PARENT = location.hostname || 'localhost';
+
+  let state = loadState() || { rows: 4, cols: 4, channels: Array(16).fill(null), muted: Array(16).fill(true) };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s.rows || !s.cols) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function resize(rows, cols) {
+    const total = rows * cols;
+    const newChannels = Array(total).fill(null);
+    const newMuted = Array(total).fill(true);
+    // preserve existing entries by row/col position where possible
+    for (let r = 0; r < Math.min(rows, state.rows); r++) {
+      for (let c = 0; c < Math.min(cols, state.cols); c++) {
+        const oldIdx = r * state.cols + c;
+        const newIdx = r * cols + c;
+        newChannels[newIdx] = state.channels[oldIdx] || null;
+        newMuted[newIdx] = state.muted ? (state.muted[oldIdx] !== false) : true;
+      }
+    }
+    state = { rows, cols, channels: newChannels, muted: newMuted };
+    saveState();
+    render();
+  }
+
+  function playerUrl(channel, muted) {
+    return `https://player.twitch.tv/?channel=${encodeURIComponent(channel)}&parent=${PARENT}&muted=${muted ? 'true' : 'false'}&autoplay=true`;
+  }
+
+  function render() {
+    grid.style.gridTemplateColumns = `repeat(${state.cols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${state.rows}, 1fr)`;
+    grid.innerHTML = '';
+
+    state.channels.forEach((channel, idx) => {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+
+      if (channel) {
+        const muted = state.muted[idx] !== false;
+        const iframe = document.createElement('iframe');
+        iframe.src = playerUrl(channel, muted);
+        iframe.allowFullscreen = true;
+        iframe.setAttribute('allow', 'autoplay; fullscreen');
+
+        const header = document.createElement('div');
+        header.className = 'cell-header';
+        header.innerHTML = `
+          <span class="name">${escapeHtml(channel)}</span>
+          <span class="actions">
+            <button data-action="mute">${muted ? '🔇' : '🔊'}</button>
+            <button data-action="chat">💬</button>
+            <button data-action="remove">✕</button>
+          </span>
+        `;
+        header.querySelector('[data-action="mute"]').onclick = () => {
+          state.muted[idx] = !muted;
+          saveState();
+          render();
+        };
+        header.querySelector('[data-action="chat"]').onclick = () => {
+          window.open(
+            `https://www.twitch.tv/popout/${encodeURIComponent(channel)}/chat?parent=${PARENT}`,
+            `chat_${channel}`,
+            'width=350,height=600'
+          );
+        };
+        header.querySelector('[data-action="remove"]').onclick = () => {
+          state.channels[idx] = null;
+          saveState();
+          render();
+        };
+
+        cell.appendChild(iframe);
+        cell.appendChild(header);
+      } else {
+        cell.classList.add('cell-empty');
+        const form = document.createElement('form');
+        form.innerHTML = `<input type="text" placeholder="channel name" /><button type="submit">Watch</button>`;
+        form.onsubmit = (e) => {
+          e.preventDefault();
+          const input = form.querySelector('input');
+          const name = input.value.trim().replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').replace(/\/.*$/, '');
+          if (name) {
+            state.channels[idx] = name;
+            state.muted[idx] = true;
+            saveState();
+            render();
+          }
+        };
+        const hint = document.createElement('div');
+        hint.className = 'hint';
+        hint.textContent = `Slot ${idx + 1}`;
+        cell.appendChild(form);
+        cell.appendChild(hint);
+      }
+
+      grid.appendChild(cell);
+    });
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // Toolbar wiring
+  function syncLayoutSelectFromState() {
+    const key = `${state.rows}x${state.cols}`;
+    const match = [...layoutSelect.options].some(o => o.value === key);
+    if (match) {
+      layoutSelect.value = key;
+      customGroup.style.display = 'none';
+    } else {
+      layoutSelect.value = 'custom';
+      customGroup.style.display = 'flex';
+      customRows.value = state.rows;
+      customCols.value = state.cols;
+    }
+  }
+
+  layoutSelect.addEventListener('change', () => {
+    if (layoutSelect.value === 'custom') {
+      customGroup.style.display = 'flex';
+      return;
+    }
+    customGroup.style.display = 'none';
+    const [r, c] = layoutSelect.value.split('x').map(Number);
+    resize(r, c);
+  });
+
+  document.getElementById('applyCustom').addEventListener('click', () => {
+    const r = Math.max(1, Math.min(8, parseInt(customRows.value) || 1));
+    const c = Math.max(1, Math.min(8, parseInt(customCols.value) || 1));
+    resize(r, c);
+  });
+
+  document.getElementById('quickAddBtn').addEventListener('click', () => {
+    const raw = document.getElementById('quickAdd').value;
+    const names = raw.split(/[,\n]/).map(s => s.trim()).filter(Boolean)
+      .map(s => s.replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').replace(/\/.*$/, ''));
+    if (!names.length) return;
+
+    let i = 0;
+    for (let idx = 0; idx < state.channels.length && i < names.length; idx++) {
+      if (!state.channels[idx]) {
+        state.channels[idx] = names[i++];
+        state.muted[idx] = true;
+      }
+    }
+    saveState();
+    render();
+  });
+
+  document.getElementById('unmuteAllBtn').addEventListener('click', () => {
+    state.muted = state.muted.map(() => false);
+    saveState();
+    render();
+  });
+  document.getElementById('muteAllBtn').addEventListener('click', () => {
+    state.muted = state.muted.map(() => true);
+    saveState();
+    render();
+  });
+  document.getElementById('clearAllBtn').addEventListener('click', () => {
+    if (!confirm('Remove all streams?')) return;
+    state.channels = state.channels.map(() => null);
+    saveState();
+    render();
+  });
+
+  document.getElementById('howToHost').addEventListener('click', (e) => {
+    e.preventDefault();
+    alert(
+      'Twitch embeds only work when the page is served over http/https, not opened as a local file.\n\n' +
+      'Quick fix: open a terminal in this file\'s folder and run:\n' +
+      '  python3 -m http.server 8000\n' +
+      'Then visit http://localhost:8000/multi-twitch-viewer.html\n\n' +
+      'If you deploy this to a real website, Twitch will pick up that domain automatically.'
+    );
+  });
+
+  syncLayoutSelectFromState();
+  render();
+})();
+</script>
+</body>
+</html>
